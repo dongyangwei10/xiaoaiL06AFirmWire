@@ -31,7 +31,6 @@ done
 is_button_pressed() {
   local device="event0"
   local key="0072"
-  [ "$MODEL" = "LX01" ] && device="event1"
   getevent -p /dev/input/$device 2>/dev/null | grep -q ' '"$key"'\*' && return 0
   return 1
 }
@@ -72,22 +71,10 @@ while is_button_pressed; do
   if [ "$HOLD_COUNT" = "85" ] ; then
     /bin/show_led 5
     # switch partitions
-    if [ "$MODEL" = "LX01" ]; then
-      if [ `read_misc ota_reboot` = "1" ]; then
-        echo "Disabling OTA reboot"
-        write_misc -o 0
-      else
-        bootpart=`read_misc boot_rootfs`
-        [ "$bootpart" = "0" ] && bootpart="1" || bootpart="0"
-        echo "Switching last success partition to $bootpart"
-        write_misc -l $bootpart
-      fi
-    else
-      bootpart="boot0"
-      [ "`fw_env -g boot_part`" = "boot0" ] && bootpart="boot1"
-      echo "Switching to $bootpart"
-      fw_env -s boot_part $bootpart
-    fi
+    bootpart="boot0"
+    [ "`fw_env -g boot_part`" = "boot0" ] && bootpart="boot1"
+    echo "Switching to $bootpart"
+    fw_env -s boot_part $bootpart
     miplay sound shutdown -w
     reboot
   elif [ "$HOLD_COUNT" = "50" ] ; then

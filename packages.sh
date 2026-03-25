@@ -651,9 +651,6 @@ fi
 if [[ ! -z "${MODEL}" ]]; then
 	BUILD_MODEL=$(echo ${MODEL} | tr "[:lower:]" "[:upper:]")
 fi
-if [[ "${BUILD_MODEL}" = "S12" ]]; then
-  BUILD_ARCH="aarch64"
-fi
 HOST_ARCH=$(uname -m)
 ymd=$(date '+%Y%m%d')
 PACKAGES_PROCESSED=()
@@ -702,10 +699,7 @@ mkdir -p ${STAGING_TO_TARGET_DIR}
 write_build_config
 [[ ! $? -eq 0 ]] && exit 1
 
-PACKAGES_TO_BUILD="update-libs update-binaries support jq services music improv getevent core_api"
-if [[ "${BUILD_MODEL}" != "LX01" ]]; then
-  PACKAGES_TO_BUILD+=" aec-cmdline screen"
-fi
+PACKAGES_TO_BUILD="update-libs update-binaries support jq services music improv getevent core_api aec-cmdline screen"
 
 for PKGN in $PACKAGES_TO_BUILD; do 
   process_package $PKGN

@@ -8,11 +8,7 @@ categories:
       - 'packages'
   - title: 'Speaker patches'
     labels:
-      - 'LX01'
       - 'LX06'
-      - 'L09A'
-      - 'L09B'
-      - 'S12'
   - title: 'Features'
     labels:
       - 'feature'
@@ -36,15 +32,6 @@ autolabeler:
     title:
       - '/lx06/i'
       - '/l06a/i'
-  - label: 'LX01'
-    title:
-      - '/lx01/i'
-  - label: 'L09A'
-    title:
-      - '/l09a/i'
-  - label: 'L09B'
-    title:
-      - '/l09b/i'
 
 
 template: |

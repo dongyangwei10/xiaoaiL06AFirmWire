@@ -55,15 +55,6 @@ for NAME in aux_on aux_on_stereo aux_off aux_stop_tip \
   rm -vf $SOUND_FOLDER/original/$NAME.*
 done
 
-if [ "$MODEL" = "lx01" ] ; then
-  for NAME in voip_ringing.mp3 voip_ringback.mp3 bluetooth_noSpeaker.wav timer_default.opus notice.wav \
-    enter_config_mode.wav wakeup2.wav voip_on.wav voip_off.wav network_done.wav minet_found.mp3 \
-    brainTurnDownVol.wav brainTurnUpVol.wav \
-    wakeup_ei.wav wakeup_wozai.wav wakeup_zai.wav ; do
-  rm -vf $SOUND_FOLDER/original/$NAME
-  done
-fi
-
 cd $BACK
 
 if [ -d "$USR_SHARE/sound-vendor" ]; then

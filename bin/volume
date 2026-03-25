@@ -6,10 +6,8 @@ MODEL=$(uci -c /usr/share/mico get version.version.HARDWARE)
 
 if [ "$1" = "up" ]; then
   VOL="3%+"
-  [ "$MODEL" = "LX01" ] && VOL="2%+"
 elif [ "$1" = "down" ]; then
   VOL="4%-"
-  [ "$MODEL" = "LX01" ] && VOL="2%-"
 elif [ "$1" = "color" ]; then
   VOL=""
   [ "$2" = "-q" ] && SILENT=1
@@ -54,19 +52,6 @@ if [ "$CURVOL" -ge 0 ] && [ "$CURVOL" -le 100 ]; then
       LEDMAX=17
       # starts from play button
       LEDSEQ="$(seq 10 17) $(seq 0 9)"
-      ;;
-    L09A | L09B)
-      LEDI2C=0
-      LEDID="0-003b"
-      LEDMAX=23
-      LEDSEQ="$(seq 12 23) $(seq 0 11)"
-      ;;
-    LX01 | LX05)
-      LEDMAX=0  # 1 but needed
-      LEDSYS=/proc/ws2812/rgb0
-      LEDSEQ=0
-      COLOR="48 144" # HACK LEDSEQ+COLOR RGB
-      BLACK="0 0"    # HACK LEDMAX+BLACK
       ;;
     *)
       exit 0

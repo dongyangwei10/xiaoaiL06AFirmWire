@@ -16,18 +16,13 @@ start_service() {
       grep -ve '^//' /etc/${PROG}.conf > ${CONF}
 
       # set static identifier from MAC
-      # for older firmware without mico (LX01), get MAC directly from interface
       MAC_ADDRESS=$(micocfg_mac 2>/dev/null)
       [ -z "${MAC_ADDRESS}" ] && MAC_ADDRESS=$(cat /sys/class/net/wlan0/address)
       MAC_ADDRESS=$(echo ${MAC_ADDRESS} | tr -d ':' | tr 'a-f' 'A-F')
       sed -i "s/%MAC%/${MAC_ADDRESS}/g" ${CONF}
 
-      # set volume control name based on hostname (model). TODO improve
-      MODEL=$(uci -c /usr/share/mico get version.version.HARDWARE)
+      # set volume control name
       VOL_NAME="mysoftvol"
-      if [ "${MODEL}" = "LX01" ]; then
-        VOL_NAME="headphone volume"
-      fi
       sed -i "s/%VOL%/${VOL_NAME}/g" ${CONF}
     fi
 

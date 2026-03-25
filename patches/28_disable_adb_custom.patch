@@ -6,8 +6,6 @@
 # This causes that Shairport-sync (AirPlay), Snapcast, Squeezelite
 # will show different device entries each time the speaker
 # is restarted.
-# L09A would always use ADB.
-# LX06 would use ADB if image is not "release" (custom).
 # We set to disable ADB by default, except if file exists.
 --- a/etc/init.d/adbd	2021-06-28 04:23:39.000000000 +0200
 +++ b/etc/init.d/adbd	2024-12-19 12:41:51.804563161 +0100

@@ -6,10 +6,6 @@ BOOST_VERSION="1.80.0"
 BOOST="boost_${BOOST_VERSION//./_}"
 BUILD_TARGETS="server client"
 
-if [ "${BUILD_MODEL}" = "LX01" ]; then
-BUILD_TARGETS="client"
-fi
-
 prepare_boost() {
 	BOOST_PKG="${PACKAGE_SRC_DOWNLOAD_DIR}/../boost/${BOOST}.tar.gz"
 	BOOST_SRC="https://sourceforge.net/projects/boost/files/boost/${BOOST_VERSION}/${BOOST}.tar.gz/download"

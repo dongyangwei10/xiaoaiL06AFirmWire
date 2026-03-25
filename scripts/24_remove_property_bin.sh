@@ -37,13 +37,12 @@ for FILE in collect_log.sh network_probe.sh tcpdump \
   rm -vf $ROOTFS/usr/sbin/$FILE
 done
 
-# NOTE: LX01 new ver. uses imiflash for binfo_create_lx01
 for FILE in imiflash; do
   rm -vf $ROOTFS/sbin/$FILE
 done
 
 # NOTE wakeup.sh is interesting :)
-for FILE in EnterFactory boardupgrade.sh flash.sh lx01_get_crashlog bind_device.sh \
+for FILE in EnterFactory boardupgrade.sh flash.sh bind_device.sh \
   ota notify.sh touchpad tplay wakeup.sh wuw_upload.sh; do
   rm -vf $ROOTFS/bin/$FILE
 done
@@ -60,7 +59,7 @@ for FILE in libmibrain-common-sdk.so libmibrain-common-util.so libmibrainsdk.so 
   rm -vf $ROOTFS/usr/lib/$FILE
 done
 
-# not used in LX06 after removing bloatware
+# not used after removing bloatware
 for FILE in libldns.so.1.6.17 liblua.so.5.1.5 libthrift_c_glib.so.0.0.0 libxmdtransceiver.so \
   libstack.so liblibma.so \
   libgmp.so.10.3.2 libgmp.so.10.3.0 libgnutls.so.30.14.8 libgnutls.so.30.6.3 libhogweed.so.4.3 libhogweed.so.4.1 \
@@ -74,12 +73,6 @@ for FILE in libldns.so.1.6.17 liblua.so.5.1.5 libthrift_c_glib.so.0.0.0 libxmdtr
   rm -vf $ROOTFS/usr/lib/$FILE
 done
 
-# IMPORTANT! L09A micocfg uses libmbedtls.so.9 -> libmbedtls.so.1.3.14 , otherwise wifi is locked!
-# IMPORTANT! LX01 (new) micocfg uses libmbedtls.so.10 -> libmbedtls.so.2.6.0. CANNOT SWAP WITH libssl!
-# IMPORTANT! LX01 (new) micocfg uses libcrypto.1.0.0
-# libmbedcrypto.so.2.6.0 libmbedtls.so.2.6.0 libmbedtls.so.1.3.{14,16} libmbedx509.so.2.6.0 
-
-# removed from L09A
 for FILE in libnetfilter_conntrack.so.3.6.0 libnfnetlink.so.0.2.0 libpcap.so.1 libpcap.so.1.3.0 \
   libprotobuf-lite.so.13.0.0 libwebsockets.so ; do
   rm -vf $ROOTFS/usr/lib/$FILE
@@ -88,7 +81,7 @@ done
 rm -vf $ROOTFS/usr/lib/.*_installed
 rm -rvf $ROOTFS/usr/share/dlna
 rm -rvf $ROOTFS/usr/share/bash-completion
-rm -vf $ROOTFS/etc/diracmobile.config.* # S12?
+rm -vf $ROOTFS/etc/diracmobile.config.*
 rm -vf $ROOTFS/usr/lib/alsa-lib/libasound_module*.la # only libtool library file, unused
 rm -rvf $ROOTFS/usr/lib/opkg
 

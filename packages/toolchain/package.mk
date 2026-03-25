@@ -3,10 +3,6 @@ PACKAGE_VERSION="7.4.1-2019.02"
 PACKAGE_SUBVERSION="7.4-2019.02"
 BUILD_TARGET="arm-linux-gnueabihf"
 
-if [ "${BUILD_ARCH}" = "aarch64" ] || [ "${MODEL}" = "S12" ]; then
-BUILD_TARGET="aarch64-linux-gnu"
-fi
-
 PACKAGE_SRC="https://releases.linaro.org/components/toolchain/binaries/${PACKAGE_SUBVERSION}/${BUILD_TARGET}/gcc-linaro-${PACKAGE_VERSION}-x86_64_${BUILD_TARGET}.tar.xz"
 
 if [ "${HOST_ARCH}" = "aarch64" ]; then

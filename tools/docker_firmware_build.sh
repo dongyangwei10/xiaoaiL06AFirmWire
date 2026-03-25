@@ -23,7 +23,7 @@ mico_opt() {
   OPTION="$1"
   SPLIT="$2"
   FILE="$3"
-  for N in mico_version version lx01_version; do
+  for N in mico_version version; do
     [ -z "$FILE" ] && [ -e "$N" ] && FILE="$N"
   done
   [ -z "$SPLIT" ] && SPLIT=3

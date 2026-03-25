@@ -13,7 +13,7 @@ import asyncio
 import string
 
 # CHANGEME
-rom = 'lx01'
+rom = 'lx06'
 version = '1.7.1'
 updateType = 'all'
 

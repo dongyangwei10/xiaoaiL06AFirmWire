@@ -1,4 +1,4 @@
-# patch for old LX01 to set equal state
+# patch to set equal state
 --- a/etc/init.d/alsa	2018-10-11 03:18:54.000000000 +0200
 +++ b/etc/init.d/alsa	2023-11-28 15:22:49.000000000 +0100
 @@ -5,8 +5,12 @@

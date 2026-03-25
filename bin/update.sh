@@ -44,15 +44,7 @@ check_commands() {
 
 set_boot() {
   if [ "$1" != "boot0" ] && [ "$1" != "boot1" ]; then return 1; fi
-
-  if [ "$MODEL" = "LX01" ]; then
-    # set current boot as last_success, set OTA reboot
-    write_misc -l `read_misc boot_rootfs`
-    write_misc -o 1
-  else
-    # LX06 and others
-    fw_env -s boot_part $1
-  fi
+  fw_env -s boot_part $1
 }
 
 switch_boot(){
@@ -118,21 +110,6 @@ package_extract() { tar xf ${OTA_FILE} "./$1" -O ; }
 set_target_partitions() {
   # $1 -> boot0/boot1, set the opposite partition
 
-  if [ "$MODEL" = "LX01" ]; then
-    if [ "$BOOTPART" = "boot0" ]; then
-      mtdkrn=d
-      mtdroot=e # update rootfs2
-    elif [ "$BOOTPART" = "boot1" ]; then
-      mtdkrn=b
-      mtdroot=c # update rootfs1
-    else
-      echo "-----"
-      fail 1 "Invalid boot partition: $BOOTPART"
-    fi
-    SYSTEMPART=nand${mtdroot}
-    return
-  fi
-
   if [ "$BOOTPART" = "boot0" ]; then
     mtdkrn=3
     mtdroot=5 # update sys1
@@ -159,24 +136,11 @@ flash_image(){
   fi
 
   PART="mtd${mtd}"
-  if [ "$MODEL" = "LX01" ]; then
-    PART="nand${mtd}"
-  fi
 
   echo "Flashing $file to $PART"
   [ "$DRY_RUN" != 0 ] && return
 
-  if [ "$MODEL" = "LX01" ]; then
-    if [ "$file" != "-" ]; then
-      file="if=\"$file\""
-    else
-      file=""
-    fi
-
-    dd $file of=/dev/$PART bs=1024 || echo_error "Error flashing $file to $PART"
-  else
-    mtd write "$file" /dev/$PART || echo_error "Error flashing $file to $PART"
-  fi
+  mtd write "$file" /dev/$PART || echo_error "Error flashing $file to $PART"
 }
 
 version_format(){ echo "$@" | awk -F. '{ printf("%d%03d%03d\n", $1,$2,$3); }'; }
