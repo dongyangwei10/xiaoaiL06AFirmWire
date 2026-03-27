@@ -1,58 +1,233 @@
 #!/bin/sh /etc/rc.common
+# ============================================================================
+# porcupine.init — 唤醒词监听服务的 OpenWrt procd 初始化脚本
+# ============================================================================
+#
+# 【文件作用】
+#   这是 OpenWrt 系统的 init 脚本，负责管理 "listener"（唤醒词监听）服务的
+#   启动、停止、重载、切换和状态查询。
+#   它通过 OpenWrt 的 procd 进程管理框架来守护 porcupine_launcher 进程，
+#   确保唤醒词检测服务在崩溃后能自动重启。
+#
+# 【调用时机】
+#   1. 系统启动时：由 /etc/rc.d/ 下的符号链接按 START=98 的顺序自动调用
+#   2. 按下音箱顶部 KEY_HOME 按钮时：triggerhappy 调用 toggle 切换静音/取消静音
+#   3. Web API 调用时：/mute 和 /unmute 接口分别调用 stop 和 start
+#   4. launcher 脚本出错时：自身调用 stop 来停止服务
+#   5. 手动执行：/etc/init.d/porcupine {start|stop|restart|reload|toggle|status}
+#
+# 【Shebang 解释】
+#   #!/bin/sh /etc/rc.common
+#   这不是普通的 shebang。它的含义是：用 /bin/sh 执行 /etc/rc.common 脚本，
+#   并将本文件作为参数传入。/etc/rc.common 是 OpenWrt 的 init 框架，
+#   它会 source 本文件，解析 START/STOP 变量，并提供 start/stop/restart 等
+#   标准命令的调度逻辑。
+# ============================================================================
 
+# 【START=98】
+#   启动优先级（数值越大越晚启动）。98 表示接近最后启动。
+#   这是因为唤醒词服务依赖网络、音频驱动、ALSA 等基础服务，
+#   所以需要在这些服务全部就绪后才启动。
+#   OpenWrt 启动顺序范围通常是 10~99。
 START=98
+
+# 【USE_PROCD=1】
+#   启用 procd 进程管理模式。procd 是 OpenWrt 的进程守护框架，
+#   提供以下能力：
+#   - 进程崩溃自动重启（respawn）
+#   - PID 文件管理
+#   - 配置文件变化监控与自动重载（trigger）
+#   - 实例化服务管理
 USE_PROCD=1
 
+# 【EXTRA_COMMANDS】
+#   注册额外的自定义命令。除了 procd 自带的 start/stop/restart/reload 外，
+#   还添加了 status（查询运行状态）和 toggle（切换开关）两个命令。
+#   这样就可以执行：/etc/init.d/porcupine status 或 toggle
 EXTRA_COMMANDS="status toggle"
+
+# 【CONFIG】
+#   配置文件路径。/data/listener 是设备运行时的配置文件（不在源码仓库中），
+#   由首次设置或 Web 管理界面生成。该文件是一个 shell 变量文件，
+#   包含如 HA_URL、HA_TOKEN、MUTE_LED 等键值对配置。
+#   如果该文件不存在，说明用户尚未配置，服务将不会启动。
 CONFIG=/data/listener
+
+# 【PIDFILE】
+#   PID 文件路径。procd 将 porcupine_launcher 进程的 PID 写入此文件，
+#   用于后续 stop/status/toggle 等操作判断服务是否正在运行。
+#   /var/run/ 在嵌入式系统中通常是 tmpfs（内存文件系统），重启后自动清除。
 PIDFILE=/var/run/listener.pid
+
+# 【SILENT 变量】
+#   静默模式标志。当 SILENT=1 时，启动/停止服务不会播放提示音。
+#   用途：reload_service() 在重载时设置 SILENT=1，避免 stop+start 过程中
+#   连续播放"静音""取消静音"两个提示音，提升用户体验。
+#   如果外部未设置 SILENT，默认为 0（非静默，会播放提示音）。
 [ -z "$SILENT" ] && SILENT=0
 
+# ============================================================================
+# start_service() — 启动唤醒词监听服务
+# ============================================================================
+# 【调用时机】
+#   - 系统开机自动启动
+#   - 手动执行 /etc/init.d/porcupine start
+#   - toggle() 检测到服务未运行时调用
+#   - Web API /unmute 端点调用
+#
+# 【执行流程】
+#   1. 检查配置文件 /data/listener 是否存在，不存在则跳过启动
+#   2. 关闭"静音 LED"灯效（表示进入监听状态）
+#   3. 如果系统已运行超过 30 秒，播放"取消静音"提示音
+#      （开机 30 秒内不播放，避免和开机音效冲突）
+#   4. 通过 procd 注册并启动 porcupine_launcher 守护进程
+#
+# 【procd 参数说明】
+#   - command: 要守护的可执行程序路径
+#   - respawn 3600 5 0:
+#       3600 = 重启检测时间窗口（秒），即 1 小时内
+#       5    = 在时间窗口内最多重启 5 次
+#       0    = 超过重启限制后的等待时间（0 = 永远不放弃，继续重启）
+#   - pidfile: PID 文件路径，procd 用于跟踪进程
+# ============================================================================
 start_service() {
+  # 检查配置文件是否存在
+  # 如果 /data/listener 不存在，说明用户还没有完成初始配置，
+  # 输出警告到 stdout 和内核日志（/dev/kmsg），然后退出（return 0 表示非错误退出）
   if [ ! -f "${CONFIG}" ]; then
     echo "[listener] WARNING: config file not found, exiting." | tee -a /dev/kmsg
     return 0
   fi
 
-  # unmute led
+  # 关闭"静音指示灯"（LED 编号 7）
+  # shut_led 7 = 熄灭静音灯，表示麦克风正在监听
+  # & = 后台执行，不阻塞服务启动流程
   /bin/shut_led 7 &
 
+  # 判断系统运行时间是否超过 30 秒
+  # /proc/uptime 的第一个字段是系统自启动以来的秒数（如 "45.32"）
+  # awk 提取第一个字段，cut 截取小数点前的整数部分
+  # -ge 30: 大于等于 30 秒时才播放提示音
+  # 目的：开机初期（<30秒）系统可能还在播放开机音效，此时不播放"取消静音"音，
+  #        避免音频冲突
   if [ `cat /proc/uptime | awk '{print $1}' | cut -d '.' -f1` -ge 30 ]; then
+  # 如果不是静默模式，播放"取消静音"提示音
+  # miplay sound unmute = 播放 /usr/share/sound/unmute 音频文件
   [ "$SILENT" != "1" ] && miplay sound unmute
   fi
 
+  # === procd 服务注册 ===
+  # 以下 4 行是 procd 的标准模式：打开实例 → 设置参数 → 关闭实例
   procd_open_instance
+  # 设置要守护运行的命令：porcupine_launcher（唤醒词监听主循环脚本）
   procd_set_param command /usr/bin/porcupine_launcher
+  # 设置崩溃重启策略：1 小时内最多重启 5 次，超限后仍然继续尝试
   procd_set_param respawn 3600 5 0
+  # 设置 PID 文件路径
   procd_set_param pidfile ${PIDFILE}
   procd_close_instance
 }
 
+# ============================================================================
+# stop_service() — 停止唤醒词监听服务
+# ============================================================================
+# 【调用时机】
+#   - 手动执行 /etc/init.d/porcupine stop
+#   - toggle() 检测到服务正在运行时调用
+#   - Web API /mute 端点调用
+#   - reload_service() 中先 stop 再 start
+#
+# 【执行流程】
+#   1. 加载配置文件，读取 MUTE_LED 等变量
+#   2. 根据 MUTE_LED 配置决定是否点亮静音指示灯
+#   3. 强制终止 porcupine 唤醒词检测进程（防止孤儿进程）
+#   4. 播放"静音"提示音
+#
+# 【注意】
+#   procd 会自动停止 porcupine_launcher 主进程，但 porcupine（唤醒词检测
+#   子进程）是由 launcher 脚本启动的，procd 不会自动清理它，
+#   所以需要手动 killall。
+# ============================================================================
 stop_service() {
+  # 加载配置文件（source）
+  # . $CONFIG 会将 /data/listener 中的变量导入当前 shell 环境
+  # 这样可以读取 MUTE_LED 等用户自定义配置
+  # [ -f "$CONFIG" ] 先检查文件存在，避免 source 不存在的文件导致错误
   [ -f "$CONFIG" ] && . $CONFIG
 
+  # 根据 MUTE_LED 配置决定是否点亮静音指示灯
+  # 默认行为（MUTE_LED 未设置或不为 "0"）：点亮静音灯
+  # 如果用户在 /data/listener 中设置 MUTE_LED=0，则不点亮静音灯
+  # show_led 7 = 点亮 LED 编号 7（红色静音指示灯）
   if [ -z "$MUTE_LED" ] || [ "$MUTE_LED" != "0" ]; then
-    # mute led
     /bin/show_led 7 &
   fi
 
-  # stop listening process to avoid orphan
+  # 终止 porcupine 唤醒词检测进程，防止成为孤儿进程
+  # -q = quiet 模式，如果没有找到进程不输出错误信息
+  # porcupine 是由 porcupine_launcher 启动的子进程，
+  # 当 procd 停止 launcher 时，porcupine 可能仍在运行，所以需要显式终止
   killall -q /usr/bin/porcupine
 
+  # 如果不是静默模式，播放"静音"提示音
+  # miplay sound mute = 播放 /usr/share/sound/mute 音频文件
   [ "$SILENT" != "1" ] && miplay sound mute
 }
 
+# ============================================================================
+# service_triggers() — 配置文件变化监控
+# ============================================================================
+# 【作用】
+#   注册 procd 的文件监控触发器。当 /data/listener 配置文件发生变化时，
+#   procd 会自动调用 reload_service() 重载服务。
+#
+# 【适用场景】
+#   用户通过 Web 管理界面修改了 Home Assistant URL、Token 等配置后，
+#   服务会自动重载，无需用户手动重启。
+# ============================================================================
 service_triggers() {
   procd_add_reload_trigger "$CONFIG"
 }
 
+# ============================================================================
+# reload_service() — 重载服务（静默重启）
+# ============================================================================
+# 【作用】
+#   以静默方式重启服务：先停止，等待 1 秒让资源释放，再启动。
+#   设置 SILENT=1 使得 stop 和 start 过程中都不播放提示音，
+#   避免用户听到"静音"→"取消静音"两个连续的提示音。
+#
+# 【调用时机】
+#   - 配置文件变化触发（service_triggers）
+#   - 手动执行 /etc/init.d/porcupine reload
+# ============================================================================
 reload_service() {
+  # 设置静默模式，重载过程中不播放提示音
   SILENT=1
   stop
+  # 等待 1 秒，确保端口、音频设备等资源完全释放
   sleep 1
   start
 }
 
+# ============================================================================
+# toggle() — 切换服务开关（静音/取消静音）
+# ============================================================================
+# 【作用】
+#   如果服务正在运行则停止它（静音），如果已停止则启动它（取消静音）。
+#   这是一个便捷的切换开关函数。
+#
+# 【调用时机】
+#   - 用户按下音箱顶部的 KEY_HOME（静音）按钮时，
+#     triggerhappy 守护进程调用：/etc/init.d/porcupine toggle
+#
+# 【判断逻辑】
+#   通过两个条件判断服务是否在运行：
+#   1. PID 文件是否存在（-f $PIDFILE）
+#   2. /proc/<PID>/status 是否存在（-e /proc/`cat $PIDFILE`/status）
+#   只有两个条件都满足，才认为服务正在运行。
+#   仅检查 PID 文件不够准确，因为进程可能已崩溃但 PID 文件未清理。
+# ============================================================================
 toggle() {
   if [ -f "${PIDFILE}" ] && [ -e /proc/`cat ${PIDFILE}`/status ]; then
     stop
@@ -61,6 +236,19 @@ toggle() {
   fi
 }
 
+# ============================================================================
+# status() — 查询服务运行状态
+# ============================================================================
+# 【作用】
+#   检查服务是否正在运行，输出状态信息，并返回对应的退出码。
+#   返回值 0 = 运行中，返回值 1 = 已停止。
+#
+# 【调用方式】
+#   /etc/init.d/porcupine status
+#
+# 【判断逻辑】
+#   与 toggle() 相同，通过 PID 文件 + /proc 文件系统双重验证。
+# ============================================================================
 status() {
   if [ -f "${PIDFILE}" ] && [ -e /proc/`cat ${PIDFILE}`/status ]; then
     echo "listener is running."
